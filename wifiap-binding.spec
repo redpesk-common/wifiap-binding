@@ -14,9 +14,11 @@
 # limitations under the License.
 ###########################################################################
 
+%bcond_with coverage
+
 Name:    wifiap-binding
 Version: 1.0.5
-Release: 28%{?dist}
+Release: 29%{?dist}
 Summary: Provide a Redpesk wifi Access Point Binding
 License: GPLv3
 URL:     https://github.com/redpesk/redpesk-common/wifiap-binding
@@ -24,7 +26,6 @@ Source:  %{name}-%{version}.tar.gz
 
 %global _afmappdir %{_prefix}/redpesk
 %global coverage_dir %{_libexecdir}/redtest/%{name}/coverage_data
-%global coverage_srcdir %{_libexecdir}/redtest/%{name}/sources
 
 BuildRequires:  cmake
 BuildRequires:  gcc
@@ -43,57 +44,59 @@ Requires: dnsmasq
 Provides a WiFi access point using hostapd and dnsmasq (for DHCP).
 
 %package redtest
-Summary: redtest package (coverage build)
-Requires: lcov
+Summary: redtest package
+Requires: %{name} = %{version}-%{release}
+%if %{with coverage}
+Requires: gcc
+%endif
 Requires: findutils
 Requires: afb-libpython
 Requires: afb-test-py
 Requires: kernel-modules-internal
 Requires: hostapd
 Requires: dnsmasq
-Requires: wget
-Requires: tar
+Requires: iw
+Requires: procps-ng
+Requires: iproute
 %description redtest
-This package contains binaries built with coverage instrumentation.
+This package contains the RedTest test suite for %{name}.
 
 %prep
 %autosetup -p 1
 
 %build
-# Build (no coverage)
-mkdir build-no-coverage && cd build-no-coverage
+mkdir build && cd build
 %cmake \
+%if %{with coverage}
+  -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_C_FLAGS="--coverage -fPIC" \
+  -DCMAKE_CXX_FLAGS="--coverage -fPIC" \
+%else
+  -DCMAKE_BUILD_TYPE=Release \
+%endif
   -DAFM_APP_DIR=%{_afmappdir} ..
 %cmake_build
 cd ..
 
-# Build coverage (with coverage flags)
-mkdir build-coverage && cd build-coverage
-%cmake \
-  -DCMAKE_BUILD_TYPE=Debug \
-  -DCMAKE_C_FLAGS="--coverage -fPIC" \
-  -DCMAKE_CXX_FLAGS="--coverage -fPIC" \
-  -DAFM_APP_DIR=%{coverage_dir} ..
-%cmake_build
-cd ..
-
 %install
-# Install (base package)
-cd build-no-coverage
+cd build
 %cmake_install
 cd ..
 
-# Install coverage build (for redtest package)
-cd build-coverage
-%cmake_install
+install -Dm755 redtest/gcov-total.sh \
+  %{buildroot}%{_libexecdir}/redtest/%{name}/gcov-total.sh
 
-# Copy the coverage files (.gcno) into the coverage_data directory for redtest
+%if %{with coverage}
+# Copy gcov metadata into the redtest package.
+mkdir -p %{buildroot}%{coverage_dir}
+cd build
 find . -name "*.gcno" -exec cp --parents {} %{buildroot}%{coverage_dir}/ \;
 cd ..
 
-# Package sources referenced by gcov metadata so lcov can resolve them on target
-mkdir -p %{buildroot}%{coverage_srcdir}
-cp -a src %{buildroot}%{coverage_srcdir}/
+# Enable coverage processing in the installed RedTest runner.
+sed -i 's/^COVERAGE=no$/COVERAGE=yes/' \
+  %{buildroot}%{_libexecdir}/redtest/%{name}/run-redtest
+%endif
 
 %files
 %defattr(-,root,root,-)
@@ -109,9 +112,10 @@ cp -a src %{buildroot}%{coverage_srcdir}/
 %files redtest
 %defattr(-,root,root)
 %{_libexecdir}/redtest/%{name}/run-redtest
+%{_libexecdir}/redtest/%{name}/gcov-total.sh
 %{_libexecdir}/redtest/%{name}/tests.py
+%if %{with coverage}
 %{coverage_dir}
-%{coverage_srcdir}
+%endif
 
 %changelog
-

@@ -1,65 +1,101 @@
 #!/bin/bash
+set -euo pipefail
 
-# When this script will be run, the packages your-application.rpm and your-application-redtest.rpm
-# would have been installed on the target
+# When this script is run, the application and redtest RPM packages are
+# already installed on the target.
 
 PACKAGE_NAME="wifiap-binding"
+RUN_REDTEST_VERSION="4"
+COVERAGE=no
 
-# Create the directory where the logs need to be
+echo "--- run-redtest version ${RUN_REDTEST_VERSION} ---"
+
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 LOG_DIR="/var/log/redtest/${PACKAGE_NAME}"
+COVERAGE_DIR="${SCRIPT_DIR}/coverage_data"
+INSTALLED_LIB_DIR="/usr/redpesk/${PACKAGE_NAME}/lib"
+
 mkdir -p "${LOG_DIR}"
+
+BINDING_PATH="${INSTALLED_LIB_DIR}/${PACKAGE_NAME}.so"
+if [[ ! -f "${BINDING_PATH}" ]]; then
+    echo "ERROR: installed binding not found: ${BINDING_PATH}" >&2
+    exit 1
+fi
+
+LD_LIBRARY_PATH="${INSTALLED_LIB_DIR}${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+export LD_LIBRARY_PATH
+
+if [[ "${COVERAGE}" == "yes" ]]; then
+    export GCOV_PREFIX="${COVERAGE_DIR}/"
+    export GCOV_PREFIX_STRIP=5
+fi
 
 # Run functional tests and preserve their return code through tee.
 echo "--- Start test python wifiap binding ---"
-SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
-
-export GCOV_PREFIX="${SCRIPT_DIR}/coverage_data/"
-export GCOV_PREFIX_STRIP=5
-
+set +e
 set -o pipefail
-LD_LIBRARY_PATH="${SCRIPT_DIR}/coverage_data/${PACKAGE_NAME}/lib/${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
-    python3 "${SCRIPT_DIR}/tests.py" --tap \
+python3 "${SCRIPT_DIR}/tests.py" --tap \
     2>&1 | tee "${LOG_DIR}/tests.tap"
 test_rc=${PIPESTATUS[0]}
 set +o pipefail
+set -e
+
+# Export gcov metadata and runtime data directly into the RedTest log directory.
+# rp-cli retrieves files from this directory and exposes them as GitLab artifacts.
+GCOV_LOG_DIR="${LOG_DIR}"
+find "${GCOV_LOG_DIR}" -maxdepth 1 -type f \( -name '*.gcno' -o -name '*.gcda' \) \
+    -delete 2>/dev/null || true
+
+GCNO_COUNT=0
+GCDA_COUNT=0
+
+if [[ -d "${COVERAGE_DIR}" ]]; then
+    while IFS= read -r -d '' gcno; do
+        install -Dm0644 "${gcno}" "${GCOV_LOG_DIR}/$(basename "${gcno}")"
+        ((GCNO_COUNT += 1))
+    done < <(find "${COVERAGE_DIR}" -type f -name '*.gcno' -print0)
+
+    while IFS= read -r -d '' gcda; do
+        install -Dm0644 "${gcda}" "${GCOV_LOG_DIR}/$(basename "${gcda}")"
+        ((GCDA_COUNT += 1))
+    done < <(find "${COVERAGE_DIR}" -type f -name '*.gcda' -print0)
+fi
+
+if [[ ${GCNO_COUNT} -gt 0 || ${GCDA_COUNT} -gt 0 ]]; then
+    echo "--- Exported ${GCNO_COUNT} .gcno and ${GCDA_COUNT} .gcda file(s) to ${GCOV_LOG_DIR} ---"
+    ls -l "${GCOV_LOG_DIR}"/*.gcno "${GCOV_LOG_DIR}"/*.gcda 2>/dev/null || true
+else
+    echo "--- No gcov data found to export ---"
+fi
 
 ##########################
 # Coverage report section
 ##########################
 
-if find "${SCRIPT_DIR}/coverage_data/" -name '*.gcda' -print -quit | grep -q .; then
-    echo "--- Generating coverage reports ---"
+if [[ "${COVERAGE}" == "yes" ]]; then
+    echo "--- Generating gcov coverage summary ---"
 
-    SOURCE_DIR="${SCRIPT_DIR}/sources"
-    RPM_VERSION=$(rpm -q --qf '%{VERSION}' "${PACKAGE_NAME}-redtest")
-    BUILD_SOURCE_DIR="/builddir/build/BUILD/${PACKAGE_NAME}-${RPM_VERSION}"
+    command -v gcov >/dev/null 2>&1 || {
+        echo "ERROR: gcov is required when coverage is enabled" >&2
+        exit 1
+    }
 
-    if [[ ! -d "${SOURCE_DIR}/src" ]]; then
-        echo "ERROR: packaged coverage sources not found in ${SOURCE_DIR}/src" >&2
+    mapfile -d '' GCNO_FILES < <(
+        find "${COVERAGE_DIR}" -type f \
+            \( -path '*/CMakeFiles/wifiap-binding.dir/*' \
+               -o -path '*/CMakeFiles/wifiap-utilities.dir/*' \) \
+            -name '*.gcno' -print0 | sort -z
+    )
+
+    if [[ ${#GCNO_FILES[@]} -eq 0 ]]; then
+        echo "ERROR: no wifiap-binding coverage .gcno files found in ${COVERAGE_DIR}" >&2
         exit 1
     fi
 
-    mkdir -p "$(dirname -- "${BUILD_SOURCE_DIR}")"
-    if [[ ! -e "${BUILD_SOURCE_DIR}" && ! -L "${BUILD_SOURCE_DIR}" ]]; then
-        ln -s "${SOURCE_DIR}" "${BUILD_SOURCE_DIR}"
-    fi
+    "${SCRIPT_DIR}/gcov-total.sh" "${GCNO_FILES[@]}" |
+        tee "${LOG_DIR}/coverage.log"
 
-    rm -f lcov_cobertura* app.info app_filtered.info
-    rm -rf lcov_cobertura-*
-
-    lcov --directory "${SCRIPT_DIR}/coverage_data/" --capture --output-file app.info
-    lcov --remove app.info '/usr/*' -o app_filtered.info
-    lcov --list app_filtered.info
-
-    wget -q https://github.com/eriwen/lcov-to-cobertura-xml/releases/download/v2.1.1/lcov_cobertura-2.1.1.tar.gz
-    tar xzf lcov_cobertura-2.1.1.tar.gz
-
-    PYTHONPATH=./lcov_cobertura-2.1.1/ \
-        python3 -m lcov_cobertura app_filtered.info -o "${LOG_DIR}/coverage.xml"
-
-    echo "--- Coverage report generated at ${LOG_DIR}/coverage.xml ---"
-else
-    echo "--- No gcda files generated; skipping coverage report ---"
 fi
 
 exit "${test_rc}"
