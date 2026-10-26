@@ -24,6 +24,7 @@ Source:  %{name}-%{version}.tar.gz
 
 %global _afmappdir %{_prefix}/redpesk
 %global coverage_dir %{_libexecdir}/redtest/%{name}/coverage_data
+%global coverage_srcdir %{_libexecdir}/redtest/%{name}/sources
 
 BuildRequires:  cmake
 BuildRequires:  gcc
@@ -45,10 +46,13 @@ Provides a WiFi access point using hostapd and dnsmasq (for DHCP).
 Summary: redtest package (coverage build)
 Requires: lcov
 Requires: findutils
-Requires: procps-ng
 Requires: afb-libpython
 Requires: afb-test-py
-Recommends: kmod(mac80211_hwsim.ko)
+Requires: kernel-modules-internal
+Requires: hostapd
+Requires: dnsmasq
+Requires: wget
+Requires: tar
 %description redtest
 This package contains binaries built with coverage instrumentation.
 
@@ -87,6 +91,10 @@ cd build-coverage
 find . -name "*.gcno" -exec cp --parents {} %{buildroot}%{coverage_dir}/ \;
 cd ..
 
+# Package sources referenced by gcov metadata so lcov can resolve them on target
+mkdir -p %{buildroot}%{coverage_srcdir}
+cp -a src %{buildroot}%{coverage_srcdir}/
+
 %files
 %defattr(-,root,root,-)
 %dir %{_afmappdir}/%{name}
@@ -103,6 +111,7 @@ cd ..
 %{_libexecdir}/redtest/%{name}/run-redtest
 %{_libexecdir}/redtest/%{name}/tests.py
 %{coverage_dir}
+%{coverage_srcdir}
 
 %changelog
 

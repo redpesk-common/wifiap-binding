@@ -5,53 +5,61 @@
 
 PACKAGE_NAME="wifiap-binding"
 
-# Load the mac80211_hwsim kernel module
-dnf install -y kernel-modules-internal hostapd dnsmasq
-modprobe mac80211_hwsim |:
-
 # Create the directory where the logs need to be
 LOG_DIR="/var/log/redtest/${PACKAGE_NAME}"
-mkdir -p ${LOG_DIR}
+mkdir -p "${LOG_DIR}"
 
-# Run your tests
-# To be filled by you! Remember, the log file needs to be in ".tap" format
-
+# Run functional tests and preserve their return code through tee.
 echo "--- Start test python wifiap binding ---"
-SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 
-export GCOV_PREFIX=${SCRIPT_DIR}/coverage_data/
+export GCOV_PREFIX="${SCRIPT_DIR}/coverage_data/"
 export GCOV_PREFIX_STRIP=5
 
-LD_LIBRARY_PATH=${SCRIPT_DIR}/coverage_data/${PACKAGE_NAME}/lib/ python3 ${SCRIPT_DIR}/tests.py --tap | tee /var/log/redtest/${PACKAGE_NAME}/tests.tap 2>&1
-
+set -o pipefail
+LD_LIBRARY_PATH="${SCRIPT_DIR}/coverage_data/${PACKAGE_NAME}/lib/${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
+    python3 "${SCRIPT_DIR}/tests.py" --tap \
+    2>&1 | tee "${LOG_DIR}/tests.tap"
+test_rc=${PIPESTATUS[0]}
+set +o pipefail
 
 ##########################
 # Coverage report section
 ##########################
 
-echo "--- Generating coverage reports ---"
+if find "${SCRIPT_DIR}/coverage_data/" -name '*.gcda' -print -quit | grep -q .; then
+    echo "--- Generating coverage reports ---"
 
-# Clean previous coverage data
-rm -f lcov_cobertura*
-rm -rf lcov_cobertura-*
+    SOURCE_DIR="${SCRIPT_DIR}/sources"
+    RPM_VERSION=$(rpm -q --qf '%{VERSION}' "${PACKAGE_NAME}-redtest")
+    BUILD_SOURCE_DIR="/builddir/build/BUILD/${PACKAGE_NAME}-${RPM_VERSION}"
 
-# Download lcov_cobertura tool
-wget https://github.com/eriwen/lcov-to-cobertura-xml/releases/download/v2.1.1/lcov_cobertura-2.1.1.tar.gz
-tar xzvf lcov_cobertura-2.1.1.tar.gz
+    if [[ ! -d "${SOURCE_DIR}/src" ]]; then
+        echo "ERROR: packaged coverage sources not found in ${SOURCE_DIR}/src" >&2
+        exit 1
+    fi
 
-# Generate lcov info file
-rm -f app.info app_filtered.info
-lcov --directory ${SCRIPT_DIR}/coverage_data/ --capture --output-file app.info
+    mkdir -p "$(dirname -- "${BUILD_SOURCE_DIR}")"
+    if [[ ! -e "${BUILD_SOURCE_DIR}" && ! -L "${BUILD_SOURCE_DIR}" ]]; then
+        ln -s "${SOURCE_DIR}" "${BUILD_SOURCE_DIR}"
+    fi
 
-# Remove system headers and other noise
-lcov --remove app.info '/usr/*' -o app_filtered.info
+    rm -f lcov_cobertura* app.info app_filtered.info
+    rm -rf lcov_cobertura-*
 
-# Show coverage summary (will appear in GitLab CI logs)
-lcov --list app_filtered.info
+    lcov --directory "${SCRIPT_DIR}/coverage_data/" --capture --output-file app.info
+    lcov --remove app.info '/usr/*' -o app_filtered.info
+    lcov --list app_filtered.info
 
-# Generate Cobertura-compatible XML for GitLab coverage
-PYTHONPATH=./lcov_cobertura-2.1.1/ python3 -m lcov_cobertura app_filtered.info -o ${LOG_DIR}/coverage.xml
+    wget -q https://github.com/eriwen/lcov-to-cobertura-xml/releases/download/v2.1.1/lcov_cobertura-2.1.1.tar.gz
+    tar xzf lcov_cobertura-2.1.1.tar.gz
 
+    PYTHONPATH=./lcov_cobertura-2.1.1/ \
+        python3 -m lcov_cobertura app_filtered.info -o "${LOG_DIR}/coverage.xml"
 
-echo "--- Coverage report generated at ${LOG_DIR}/ ---"
+    echo "--- Coverage report generated at ${LOG_DIR}/coverage.xml ---"
+else
+    echo "--- No gcda files generated; skipping coverage report ---"
+fi
 
+exit "${test_rc}"

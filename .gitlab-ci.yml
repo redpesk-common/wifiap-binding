@@ -23,12 +23,33 @@ lint:
 
 build:
   stage: build
+  image: registry.redpesk.bzh/factory-test/rp-cli:latest
   extends:
     - .rp-cli-build
 
 redtest:
   stage: redtest
+  image: registry.redpesk.bzh/factory-test/rp-cli:latest
   needs:
     - build
   extends:
     - .rp-cli-start-test
+  script:
+    - |
+      TEST_TMO=${RP_TEST_TIMEOUT:-${RP_TEST_DEFAULT_TIMEOUT}}
+      APP_NAME=${RP_REMOTE_FACTORY_APP:-$CI_PROJECT_NAME}
+      echo "Using application name: $APP_NAME"
+
+      test_rc=0
+      rp-cli applications test "$APP_NAME" \
+        --project "${RP_REMOTE_FACTORY_PROJECT}" \
+        --time-out "${TEST_TMO}" || test_rc=$?
+
+      mkdir -p redtest-logs
+      rp-cli applications tests logs "$APP_NAME" \
+        --project "${RP_REMOTE_FACTORY_PROJECT}" \
+        --force-app \
+        --directory redtest-logs || true
+
+      find redtest-logs -name console.log -type f -exec cat {} \;
+      exit "$test_rc"

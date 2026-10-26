@@ -1,3 +1,4 @@
+import afb_test
 from afb_test import AFBTestCase, configure_afb_binding_tests, run_afb_binding_tests
 import libafb
 import pdb
@@ -8,17 +9,38 @@ from time import sleep
 
 bindings = {"wifiAp": f"wifiap-binding.so"}
 
-def setUpModule():
-    try:
-        subprocess.run(
-            ["modprobe", "mac80211_hwsim"],
-            check=True
-        )
-    except subprocess.CalledProcessError as e:
-        raise unittest.SkipTest(f"Fail to load mac80211_hwsim: {e}")
 
+def tap_add_skip(self, test, reason):
+    """Emit TAP-compliant output for unittest skips."""
+    self.stream.write(
+        f"ok {self.test_n} - {test.shortDescription()} # SKIP {reason}\n"
+    )
+    self.stream.flush()
+    self.test_n += 1
+    unittest.result.TestResult.addSkip(self, test, reason)
+
+
+# afb-test-py currently does not emit a TAP line for skipped tests.
+afb_test.TAPTestResult.addSkip = tap_add_skip
+
+def load_mac80211_hwsim():
+    result = subprocess.run(
+        ["modprobe", "mac80211_hwsim"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+HWSIM_AVAILABLE = load_mac80211_hwsim()
+
+
+def setUpModule():
     configure_afb_binding_tests(bindings=bindings)
 
+
+@unittest.skipUnless(HWSIM_AVAILABLE, "mac80211_hwsim is not available on this kernel")
 class TestWifiAp(AFBTestCase):
     def test_set_ssid(self):
         """Test setting the SSID"""
