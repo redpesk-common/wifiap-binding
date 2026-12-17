@@ -1,12 +1,12 @@
-# WiFi access point binding
+# WiFi Access Point binding
 
 ## Architecture
 
-The Wifi Access point binding is based on the [legato.io](https://legato.io/) Wifi API.
+The WiFi Access Point binding is based on the [legato.io](https://legato.io/) WiFi API.
 
-This binding uses `hostapd` for launching the WiFi access point and `dnsmasq` for managing the ip addresses (DHCP).
+This binding uses `hostapd` for launching the WiFi Access Point and `dnsmasq` for managing the IP addresses (DHCP).
 
-It exposes a standard set of REST/Websocket APIs, providing a simple yet powerful mechanism to configure and control a WiFi access point dynamically. It's possible to manage network parameters such as:
+It exposes a standard set of REST/Websocket APIs, providing a simple yet powerful mechanism to configure and control a WiFi Access Point dynamically. It's possible to manage network parameters such as:
 
 * Interface name
 * Domain name
@@ -14,23 +14,23 @@ It exposes a standard set of REST/Websocket APIs, providing a simple yet powerfu
 * SSID and passphrase (or pre-shared key)
 * Country code
 * Security protocol
-* Access point IP address and DHCP range (start, stop, netmask)
+* Access Point IP address and DHCP range (start, stop, netmask)
 * WiFi discoverability
 * Maximum number of clients
 * IEEE standard mask
-* Channel number used by the access point
+* Channel number used by the Access Point
 
 These parameters are configured via JSON files or runtime API commands.
 
-* Define a config.json with 'script' for access point parameters
-* User standard `afb-devtools-ui` or provide a custom HTML5 page.
+* Define a config.json with 'script' for Access Point parameters.
+* Use standard `afb-devtools-ui` or provide a custom HTML5 page.
 
-The binding sends status and event updates asynchronously through websocket events (you can subscribe to these events to see the access point status, the client connection or disconnection...).
+The binding sends status and event updates asynchronously through websocket events (you can subscribe to these events to see the Access Point status, the client connection or disconnection...).
 
 ## Documentation
 
-* [Installation steps](https://docs.redpesk.bzh/docs/en/master/redpesk-core/wifiap-binding/2_Installation.html)
-* [Usage guide](https://docs.redpesk.bzh/docs/en/master/redpesk-core/wifiap-binding/3_Usage.html)
+* [Installation steps]({% chapter_link wifiap-binding.installation %})
+* [Usage guide]({% chapter_link wifiap-binding.usage-guide %})
 
 ## HTML5 test page
 

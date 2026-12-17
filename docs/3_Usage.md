@@ -5,21 +5,21 @@
 
 ## Create/Update a WiFi JSON configuration corresponding to your wanted setup
 
-### What you need to set in this configuration file to start your access point
+### What you need to set in this configuration file to start your Access Point
 
 * `config` section:
-This section is used to define the wifi access point parameters needed to start
+This section is used to define the WiFi Access Point parameters needed to start
 the service.
 Available keys:
   * `startAtInit` key is an optional key to specify if you want to start the
-  access point using the configuration provided in the configuration file at
+  Access Point using the configuration provided in the configuration file at
   the binding init.
-  * `interfaceName` key is the name of the interface to use as access point (
+  * `interfaceName` key is the name of the interface to use as Access Point (
   it's a mandatory key).
-  * `ssid` key is the Service Set Identification (SSID) of the access point.
-  It's mandatory if you want to start the binding at init otherwise you can set it using the **setSsid** verb.
-  * `channelNumber` key is used to set which Channel to use.
-   Some legal restrictions might apply for your region.
+  * `ssid` key is the Service Set Identification (SSID) of the Access Point.
+  It's mandatory if you want to start the binding at init, otherwise you can set it using the **setSsid** verb.
+  * `channelNumber` key is used to set which channel to use.
+   Some legal restrictions may apply for your region.
     * The channel number must be between 1 and 14 for IEEE 802.11b/g.
     * The channel number must be between 7 and 196 for IEEE 802.11a.
     * The channel number must be between 1 and 6 for IEEE 802.11ad.
@@ -32,11 +32,11 @@ Available keys:
   * `preSharedKey` key is used if you want to set the pre-SharedKey (PSK) directly.
   * `countrycode` key is used to set what country code to use for regulatory domain.
   ISO/IEC 3166-1 Alpha-2 code is used.
-  * `maxNumberClient` key is used to set number of maximally allowed clients to connect to the Access Point at the same time.
-  * `ip_ap` key is used to set the IP address of the Access Point (Mandatory if you want to start the access point at init).
-  * `ip_start` key is used to set the start IP address of the Access Point (Mandatory if you want to start the access point at init).
-  * `ip_stop` key is used to set the stop IP address of the Access Point (Mandatory if you want to start the access point at init).
-  * `ip_netmask` key is used to set the IP address mask of the Access Point (Mandatory if you want to start the access point at init).
+  * `maxNumberClient` key is used to set the maximum number of clients allowed to connect to the Access Point at the same time.
+  * `ip_ap` key is used to set the IP address of the Access Point (Mandatory if you want to start the Access Point at init).
+  * `ip_start` key is used to set the start IP address of the Access Point (Mandatory if you want to start the Access Point at init).
+  * `ip_stop` key is used to set the stop IP address of the Access Point (Mandatory if you want to start the Access Point at init).
+  * `ip_netmask` key is used to set the IP address mask of the Access Point (Mandatory if you want to start the Access Point at init).
 
 ## Running the binding
 
@@ -154,9 +154,9 @@ ON-REPLY 5:wifiAp/setSecurityProtocol: OK
 }
 ```
 
-By setting this parameter like that, no password will be required to connect to the access point (not recommended for production usecases).
+By setting this parameter like that, no password will be required to connect to the Access Point (not recommended for production use cases).
 
-#### Set the ip addresses range of AP
+#### Set the IP addresses range of AP
 
 ```bash
 wifiAp setIpRange {"ip_ap" : "192.168.2.1", "ip_start" : "192.168.2.10" , "ip_stop" : "192.168.2.100" , "ip_netmask" : "255.255.255.0"}
@@ -196,7 +196,7 @@ ON-REPLY 7:wifiAp/start: OK
 }
 ```
 
-You can now connect to the WiFi access point from another device.
+You can now connect to the WiFi Access Point from another device.
 
 #### Stop the AP
 
@@ -238,7 +238,7 @@ ON-REPLY 11:wifiAp/subscribe: OK
 }
 ```
 
-If a client connects to the access point, you will see it through an event:
+If a client connects to the Access Point, you will see it through an event:
 
 ```bash
 ON-EVENT wifiAp/client-state:
@@ -252,11 +252,11 @@ ON-EVENT wifiAp/client-state:
 }
 ```
 
-And the same for the disconnection.
+And same goes for a disconnection.
 
 ## Emulate WiFi interface
 
-If you hardware doesn't provide a valid WiFi interface, it's possible to use a Kernel module for emulating the access point.
+If your hardware doesn't provide a valid WiFi interface, it's possible to use a Kernel module for emulating the Access Point.
 
 ### Launch redpesk x86_64 image using QEMU
 
@@ -281,7 +281,7 @@ qemu-system-x86_64    \
 -append 'console=ttyS0 cgroup_no_v1=all systemd.unified_cgroup_hierarchy=1 rw rootwait security=smack root=LABEL=rootfs loglevel=7'
 ```
 
-### Installation of additionnal Kernel modules
+### Installation of additional Kernel modules
 
 ```
 dnf install kernel-modules-internal
